@@ -1,0 +1,17 @@
+{
+  "default": "0.6",
+  "versions": {
+    "0.6": {
+      "frozen": "2026-12-16T20:04Z",
+      "freeze_record": "decomposition-protocol/00_FREEZE_Protocol_v0.6.md",
+      "files": {
+        "protocol": {"path": "decomposition-protocol/02_Decomposition_Protocol_v0.6.md", "sha256": "e3398e912179f9c7c322e5b7b608c0ae2c0e6c044862f2479d1ee5cc5f51d3f4"},
+        "schema": {"path": "decomposition-protocol/02_Decomposition_Protocol_v0.6_schema.json", "sha256": "4e01a73316a029cb17d7ecdf12b5d4bb89e8bd6acd5adac371f78d844ae0bb86"},
+        "kit": {"path": "benchmark/04_Annotation_Kit_v0.6.md", "sha256": "34d33f4071d80c44ac1f59be56892f0ea3947e868e8c90a037528cf8e225430f"},
+        "ontology": {"path": "ontology-spec/03_Ontology_Spec_v0.6.md", "sha256": "3a777a6e4f41594af9045d6f7e3885f555c11043ac3b5fefb57f185627d7742a"},
+        "lens_usa": {"path": "ontology-spec/03_USA_Lens_Config_v0.4.json", "sha256": "94be57deb16064cf064e906056e8790d512f4e10da78a13cee3429aa4a6b4ef2"},
+        "canon": {"path": "canon/01_Canon_v0.5.md", "sha256": "856ffff0b6fb0df3b982a9f1017af3c28a39650b680152be478847c59737de00"}
+      }
+    }
+  }
+}
