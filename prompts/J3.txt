@@ -1,0 +1,4 @@
+Pair the conditions of record A with those of record B. Two conditions pair only when they
+name the same actor, the same action and the same part removed from the leading aspect.
+Wording may differ; substance may not. A condition with no partner is "found_by_one".
+Do not judge which record is right. Return condition_pairs per the schema.

@@ -1,0 +1,25 @@
+# Doc 05 §5: terms that must not appear in any prompt (L2, L3). Never sent to a model.
+BM-055
+BM-007
+BM-014
+BM-021
+BM-041
+BM-066
+Hormuz
+Iran
+Brexit
+Withdrawal Agreement
+Article 50
+Ghouta
+Syria
+chemical weapons
+Red Sea
+Houthi
+Prosperity Guardian
+Section 301
+tariff
+Renaissance Dam
+GERD
+Nile
+Ethiopia
+Egypt

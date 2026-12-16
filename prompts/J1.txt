@@ -1,0 +1,8 @@
+Extract the evidence layer (protocol phases 2 and 3) from the source pack.
+For each atomic, dated claim: one assertion with source ID, the exact passage, the date of the
+claim, the speaker or origin, evidence type (SAID, ACT, MEASURED, ASSESSED; 5.7) and tier
+(OFFICIAL, REFERENCE, REPORTING). Every assertion is Observed. Do not interpret.
+Then list the elements (actors, interests, objectives, resources, capabilities, constraints,
+institutions, processes), each citing the assertions it rests on.
+Exclude a passage only by a declared rule (DR-21) and log the rule.
+Do not identify a contradiction, an object or aspects (DR-1).

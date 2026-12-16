@@ -43,6 +43,7 @@ BEGIN SELECT RAISE(ABORT, 'artifacts are append-only'); END;
 
 class Registry:
     def __init__(self, path: str | Path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path))
         self.db.executescript(SCHEMA)
 

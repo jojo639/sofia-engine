@@ -1,0 +1,3 @@
+For each row, say whether the two reasons are compatible: they rest on the same ground for the
+same answer, even if worded differently. "compatible" or "incompatible", with one line.
+Do not judge whether the answer is right.

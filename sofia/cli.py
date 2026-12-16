@@ -19,7 +19,12 @@ def main(argv=None):
     h.add_argument("declaration")
     r = sub.add_parser("runs", help="list runs in the registry")
     r.add_argument("--db", default="runs/registry.sqlite")
-    sub.add_parser("run", help="decompose an event (built in step 3)")
+    rn = sub.add_parser("run", help="decompose an event: two readers, disagreements, adjudication")
+    rn.add_argument("--declaration", required=True)
+    rn.add_argument("--pack", required=True, help="sealed source pack folder (SRC-*.md, SHA256SUMS.txt)")
+    rn.add_argument("--out", default="runs")
+    rn.add_argument("--reader-b", default="haiku", help="model for Reader B (plan P2-01 bar)")
+    rn.add_argument("--prices", default=None, help="JSON price table, $/Mtok per model id")
     a = p.parse_args(argv)
 
     if a.cmd == "validate":
@@ -35,8 +40,14 @@ def main(argv=None):
             print("\t".join(map(str, row)))
         return 0
     if a.cmd == "run":
-        print("Not built yet: step 3 of the Phase 2 plan.", file=sys.stderr)
-        return 2
+        import anthropic
+        from .run import run
+        rb = rulebook.load(a.rulebook_root, a.rulebook_version)
+        prices = json.load(open(a.prices)) if a.prices else None
+        run_id, out = run(anthropic.Anthropic(), rb, a.declaration, a.pack, a.out,
+                          models={"reader_B": a.reader_b}, prices=prices)
+        print(run_id, out)
+        return 0
 
 
 if __name__ == "__main__":

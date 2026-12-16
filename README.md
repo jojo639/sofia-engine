@@ -20,8 +20,14 @@ pytest
 ## Build steps
 0. v0.6 applied and frozen ✓
 1. Skeleton: rulebook lock, schema validation, computed outcome (P-8), run registry, CLI ✓
-2. Doc 05 Agent Instructions (prompts) — next
-3. Normalization and two readers
-4. Disagreement detection and evidence validation
-5. Adjudicator and versioned results
-6. Acceptance run (Hormuz + BM-007, 014, 021, 041, 066)
+2. Doc 05 Agent Instructions v0.1 ✓ (`prompts/` is synced from it by `tools/sync_prompts.py`)
+3. Normalization (J1) and two readers (J2.1 to J2.4) ✓ code and tests
+4. Disagreement detection (code + J3 pairing + J4 reasons), evidence fit (J5), abstention (J6) ✓ code and tests
+5. Adjudicator (J7), reference record, sealed run folder and registry ✓ code and tests
+6. Acceptance run (Hormuz + BM-007, 014, 021, 041, 066) — needs `ANTHROPIC_API_KEY` and a masked rulebook
+
+All tests use a scripted fake model: they check the plumbing, never decomposition quality.
+
+```
+sofia --rulebook-root /mnt/project-files run --declaration decl.yaml --pack path/to/sources --out /mnt/project-files/engine/runs
+```

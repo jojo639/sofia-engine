@@ -1,0 +1,8 @@
+Follow protocol 2.1 phase 4 in its order: provisional process and scope; then the object of
+opposition (DR-2); then Aspect A and Aspect B positioned around it (kit rule 15 for which side
+is A); then the basis of opposition; then the characteristics of each aspect.
+Then run the Gate 1 tests that need judgment: V-4 (dialectical contradiction, disagreement, or
+logical inconsistency), V-5 (a) to (c), V-6, V-14 for struggle. If Gate 1 fails, return the
+rejection reason code (8.2) and stop. If the subject holds more than one candidate, register
+each (DR-12, section 10) and decompose every candidate that passes Gate 1. Do not pick a
+principal here: component 24 is decided only in phase 8.

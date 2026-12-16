@@ -1,0 +1,6 @@
+Fill 24 by the election rule in the run declaration, over registered contradictions only
+(ER-COUNT/v0.2, P-7), or "principal so far" with the candidates considered. Fill 25 to 27 if
+they apply, then 28 to 32. Write each category summary only from its components (section 13).
+Fill counter_evidence for every filled component and review_on for every Int, Hyp and stage
+component (V-15). Record the Gate 2 judgment tests you can answer from the record: V-5 (d),
+V-7, V-8, V-16. Leave every other test to code.

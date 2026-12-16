@@ -1,0 +1,2 @@
+For each component: does its support meet the threshold for its tier (5.4) and evidence type
+(5.7)? "meets" or "below", with the missing piece named. Do not add evidence.

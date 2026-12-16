@@ -1,0 +1,2 @@
+For each pair: does the passage say what the claim says it does? "fits", "partly" (name what
+is missing), or "does not fit". Judge only the passage against the claim.

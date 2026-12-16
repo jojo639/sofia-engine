@@ -1,0 +1,6 @@
+Decide each disputed row from the pooled evidence only (kit §4 step 3): A, B, a third answer,
+or Contested. Cite the assertion IDs for each decision. You cannot add sources: if the pool
+cannot settle a row, it stays Contested. An O-tier component filled by one reader and not
+attempted by the other is decided on its evidence and marked single_reader (kit §4).
+Do not revisit rows the readers agree on.
+Return the adjudication sheet rows and the reference record's changed components.
