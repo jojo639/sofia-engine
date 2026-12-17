@@ -60,9 +60,9 @@ def test_normalize_drops_invented_and_late_passages(schema):
         _assertion(3, "The ministry closed", date="2027-01-01")]}
     eng = llm.Engine(FakeClient([json.dumps(out), json.dumps(out)]), "R")
     _, kept, _, log = pipeline.normalize(eng, {"cutoff_date": "2026-06-30"}, captures, schema)
-    assert [a["id"] for a in kept] == ["A01"]
+    assert [a["id"] for a in kept] == ["B1-A01"]
     assert {d["id"]: d["reason"] for d in log["dropped_assertions"]} == {
-        "A02": "passage not found in capture (V-2)", "A03": "dated after cutoff"}
+        "B1-A02": "passage not found in capture (V-2)", "B1-A03": "dated after cutoff"}
 
 
 def test_reader_marks_unknown_after_failed_retry_and_outcome_is_computed(schema):

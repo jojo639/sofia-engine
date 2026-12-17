@@ -35,7 +35,7 @@ def _commit() -> str | None:
         return None
 
 
-def evidence_fit(engine, model, record, pool_by_id, log):
+def evidence_fit(engine, model, record, pool_by_id, log, reader=""):
     """J5 (V-3): drop citations whose passage does not fit the claim; revert under-supported components."""
     sed = record["contradictions"][0]["sediment"]
     pairs = [{"component": k, "assertion_id": a, "passage": pool_by_id[a]["passage"], "claim": c.get("reasoning", "")}
@@ -44,7 +44,7 @@ def evidence_fit(engine, model, record, pool_by_id, log):
         return
     obj, errs = engine.call("J5", model, {"pairs": pairs, "output_contract": "JSON object: verdicts (array of "
                                           "{component, assertion_id, verdict: fits|partly|does_not_fit, note})"},
-                            lambda o: [] if isinstance(o, dict) and "verdicts" in o else ["need verdicts"], label="V-3")
+                            lambda o: [] if isinstance(o, dict) and "verdicts" in o else ["need verdicts"], label=f"V-3 {reader}")
     for v in (obj or {}).get("verdicts", []):
         if v.get("verdict") == "does_not_fit" and v.get("component") in sed:
             c = sed[v["component"]]
@@ -55,7 +55,7 @@ def evidence_fit(engine, model, record, pool_by_id, log):
                     sed[v["component"]] = {"status": "unknown", "if_unknown": "support removed by V-3: " + (v.get("note") or "")}
 
 
-def abstention(engine, model, record, pool_by_id, log):
+def abstention(engine, model, record, pool_by_id, log, reader=""):
     """J6 (V-13): revert RU/C/O components whose support is below their threshold."""
     sed = record["contradictions"][0]["sediment"]
     items = [{"component": k, "tier": TIERS.get(number(k)),
@@ -66,17 +66,17 @@ def abstention(engine, model, record, pool_by_id, log):
         return
     obj, _ = engine.call("J6", model, {"components": items, "output_contract": "JSON object: verdicts (array of "
                                        "{component, verdict: meets|below, missing})"},
-                         lambda o: [] if isinstance(o, dict) and "verdicts" in o else ["need verdicts"], label="V-13")
+                         lambda o: [] if isinstance(o, dict) and "verdicts" in o else ["need verdicts"], label=f"V-13 {reader}")
     for v in (obj or {}).get("verdicts", []):
         if v.get("verdict") == "below" and v.get("component") in sed:
             sed[v["component"]] = {"status": "unknown", "if_unknown": v.get("missing") or "below threshold (V-13)"}
             log.append({"test": "V-13", "component": v["component"], "reverted": True, "missing": v.get("missing")})
 
 
-def run(client, rulebook, declaration_path, pack_dir, out_root, models=None, prices=None, registry_path=None):
+def run(client, rulebook, declaration_path, pack_dir, out_root, models=None, prices=None, registry_path=None, mode="api"):
     models = {**DEFAULT_MODELS, **(models or {})}
     decl_text = Path(declaration_path).read_text(encoding="utf-8")
-    decl = yaml.safe_load(decl_text)
+    decl = json.loads(json.dumps(yaml.safe_load(decl_text), default=str))  # dates as ISO strings
     if decl.get("hash") and decl["hash"] != declaration_hash(decl_text):
         raise ValueError("V-19: declaration hash does not match its content")
     decl["hash"] = declaration_hash(decl_text)
@@ -89,7 +89,7 @@ def run(client, rulebook, declaration_path, pack_dir, out_root, models=None, pri
     eng = Engine(client, prefix, log)
     reg = Registry(registry_path or Path(out_root) / "registry.sqlite")
     run_id = reg.start(event, rulebook.version, rulebook.fingerprints(),
-                       models, {j: prompt_hash(j) for j in JOBS}, _commit())
+                       {**models, "mode": mode}, {j: prompt_hash(j) for j in JOBS}, _commit())
     out = Path(out_root) / run_id
     try:
         _write(out / "declaration.yaml", decl_text)
@@ -100,19 +100,27 @@ def run(client, rulebook, declaration_path, pack_dir, out_root, models=None, pri
         reg.add_artifact(run_id, "pool", out / "assertion_pool.json")
         pool_by_id = {a["id"]: a for a in pool}
 
-        records, reader_logs = {}, {}
+        from .standin import NeedResponse
+        records, reader_logs, readings, pending = {}, {}, {}, []
+        for reader in ("A", "B"):  # independent: a pending call in one reader never blocks the other
+            try:
+                readings[reader] = pipeline.read(eng, reader, models[f"reader_{reader}"], decl, pool_by_id, schema)
+            except NeedResponse as e:
+                pending.append(e.path)
+        if pending:
+            raise NeedResponse(pending)
         for reader in ("A", "B"):
-            reading = pipeline.read(eng, reader, models[f"reader_{reader}"], decl, pool_by_id, schema)
+            reading = readings[reader]
             rec = pipeline.assemble(f"{event}_{reader}", decl, sources, pool, elements, reading)
             fixes = []
-            evidence_fit(eng, models["J5"], rec, pool_by_id, fixes)
-            abstention(eng, models["J6"], rec, pool_by_id, fixes)
+            evidence_fit(eng, models["J5"], rec, pool_by_id, fixes, reader)
+            abstention(eng, models["J6"], rec, pool_by_id, fixes, reader)
             k = rec["contradictions"][0]
             k["outcome"] = outcome.derive(k, reading["log"].get("gate1", {}).get("passed", True))
             rec["provenance"] = {"agents": [{"role": f"reader {reader}", "model": models[f'reader_{reader}'],
                                              "prompt_version": "doc 05 v0.1"}],
                                  "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                 "engine_commit": _commit(), "run_id": run_id}
+                                 "engine_commit": _commit(), "run_id": run_id, "mode": mode}
             res = validate.validate_record(rec, schema)
             reader_logs[reader] = {**reading["log"], "code_fixes": fixes, "validation": res,
                                    "uncited": checks.unsupported_citations(k["sediment"], set(pool_by_id))}
@@ -171,7 +179,7 @@ def run(client, rulebook, declaration_path, pack_dir, out_root, models=None, pri
         reg.add_artifact(run_id, "adjudication", out / "adjudication.json")
         reg.add_artifact(run_id, "reference", out / "reference_record.json")
 
-        run_log = {"memory_block": "absent", "run_id": run_id, "rulebook": rulebook.fingerprints(),
+        run_log = {"memory_block": "absent", "mode": mode, "run_id": run_id, "rulebook": rulebook.fingerprints(),
                    "models": models, "calls": log.entries, "totals": log.totals(),
                    "reference_validation": validate.validate_record(reference, schema),
                    "refetch_check": "undetermined: no network (doc 05 §4)"}
@@ -182,3 +190,5 @@ def run(client, rulebook, declaration_path, pack_dir, out_root, models=None, pri
     except Exception:
         reg.fail(run_id)
         raise
+    finally:
+        reg.db.close()

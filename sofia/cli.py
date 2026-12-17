@@ -25,6 +25,10 @@ def main(argv=None):
     rn.add_argument("--out", default="runs")
     rn.add_argument("--reader-b", default="haiku", help="model for Reader B (plan P2-01 bar)")
     rn.add_argument("--prices", default=None, help="JSON price table, $/Mtok per model id")
+    sd = sub.add_parser("standin", help="one pass of a stand-in run: answers come from files written by Claude sessions")
+    sd.add_argument("--event-dir", required=True, help="folder with declaration.yaml, pack/, standin/")
+    sd.add_argument("--out", required=True, help="where the finished run is written")
+    sd.add_argument("--reader-b", default="haiku")
     a = p.parse_args(argv)
 
     if a.cmd == "validate":
@@ -38,6 +42,26 @@ def main(argv=None):
     if a.cmd == "runs":
         for row in Registry(a.db).runs():
             print("\t".join(map(str, row)))
+        return 0
+    if a.cmd == "standin":
+        import shutil, tempfile
+        from pathlib import Path
+        from .run import run
+        from .standin import FileClient, NeedResponse
+        rb = rulebook.load(a.rulebook_root, a.rulebook_version or "0.6-masked")
+        ed = Path(a.event_dir)
+        fc = FileClient(ed / "standin")
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            run(fc, rb, ed / "declaration.yaml", ed / "pack", tmp / "runs", models={"reader_B": a.reader_b}, mode="standin")
+        except NeedResponse:
+            print(json.dumps({"status": "pending", "requests": sorted({str(x) for x in fc.pending})}, indent=1))
+            return 3
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        run_id, out = run(FileClient(ed / "standin"), rb, ed / "declaration.yaml", ed / "pack", a.out,
+                          models={"reader_B": a.reader_b}, mode="standin")
+        print(json.dumps({"status": "complete", "run_id": run_id, "out": str(out)}))
         return 0
     if a.cmd == "run":
         import anthropic

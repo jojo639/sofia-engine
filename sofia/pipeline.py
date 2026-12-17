@@ -43,27 +43,62 @@ def load_pack(pack_dir: str | Path) -> dict:
     return captures
 
 
-def normalize(engine, declaration: dict, captures: dict, schema: dict, model="haiku"):
-    """J1. Returns (sources, assertions, elements, log)."""
-    run_input = {"run_declaration": declaration, "source_pack": captures,
-                 "output_contract": "JSON object with keys sources (array of #/$defs/Source), "
-                                    "assertions (array of #/$defs/Assertion), elements (array of #/$defs/Element)"}
-
-    def check(obj):
-        if not isinstance(obj, dict) or not {"sources", "assertions", "elements"} <= obj.keys():
-            return ["output must be an object with sources, assertions, elements"]
-        _, _, errs = checks.check_assertions(obj["assertions"], captures, declaration["cutoff_date"], schema)
-        return errs
-
-    obj, errs = engine.call("J1", model, run_input, check, label="normalize")
-    if obj is None:
-        raise RuntimeError("J1 failed: " + "; ".join(errs[:5]))
-    kept, dropped, _ = checks.check_assertions(obj["assertions"], captures, declaration["cutoff_date"], schema)
-    return obj["sources"], kept, obj["elements"], {"dropped_assertions": dropped, "unresolved_errors": errs}
+def _batches(captures: dict, limit: int):
+    batch, size = {}, 0
+    for k, v in captures.items():
+        if batch and size + len(v) > limit:
+            yield batch
+            batch, size = {}, 0
+        batch[k] = v
+        size += len(v)
+    if batch:
+        yield batch
 
 
-def _component_check(schema, keys):
+def normalize(engine, declaration: dict, captures: dict, schema: dict, model="haiku", batch_chars=60000):
+    """J1, one call per batch of captures (a large pack does not fit one call).
+    Assertion and element IDs are prefixed with the batch number so they stay unique.
+    Returns (sources, assertions, elements, log)."""
+    sources, kept_all, elements, dropped_all, errs_all = [], [], [], [], []
+    for i, batch in enumerate(_batches(captures, batch_chars), 1):
+        run_input = {"run_declaration": declaration, "source_pack": batch,
+                     "output_contract": "JSON object with keys sources (array of #/$defs/Source, one per capture), "
+                                        "assertions (array of #/$defs/Assertion), elements (array of #/$defs/Element)"}
+
+        def check(obj, batch=batch):
+            if not isinstance(obj, dict) or not {"sources", "assertions", "elements"} <= obj.keys():
+                return ["output must be an object with sources, assertions, elements"]
+            _, _, errs = checks.check_assertions(obj["assertions"], batch, declaration["cutoff_date"], schema)
+            return errs
+
+        obj, errs = engine.call("J1", model, run_input, check, label=f"normalize batch {i}")
+        if obj is None:
+            raise RuntimeError(f"J1 batch {i} failed: " + "; ".join(errs[:5]))
+        ren = {}
+        for a in obj["assertions"]:
+            ren[a.get("id")] = a["id"] = f"B{i}-{a.get('id')}"
+        for e in obj["elements"]:
+            e["id"] = f"B{i}-{e.get('id')}"
+            e["support"] = [ren.get(x, x) for x in e.get("support", [])]
+        kept, dropped, _ = checks.check_assertions(obj["assertions"], batch, declaration["cutoff_date"], schema)
+        sources += obj["sources"]; kept_all += kept; elements += obj["elements"]
+        dropped_all += dropped; errs_all += errs
+    return sources, kept_all, elements, {"dropped_assertions": dropped_all, "unresolved_errors": errs_all}
+
+
+def _extra_validator(schema, name):
+    kp = schema["properties"]["contradictions"]["items"]["properties"][name]
+    return checks.jsonschema.Draft202012Validator({"$defs": schema["$defs"], **kp})
+
+
+COMPARABLE = {"c02_scope", "c06_aspect_a", "c07_aspect_b", "c09_basis_of_opposition", "c10_object_of_opposition",
+              "c16_antagonism", "c17_leading_aspect", "c18_opposing_aspect", "c20_stage"}
+
+
+def _component_check(schema, keys, extra=None):
     validators = {k: checks.sediment_validator(schema, k) for k in keys}
+    xv = {"candidates": _extra_validator(schema, "linked_candidates"),
+          "system_position": _extra_validator(schema, "system_position")}
 
     def check(obj):
         if not isinstance(obj, dict) or "components" not in obj:
@@ -73,7 +108,12 @@ def _component_check(schema, keys):
             if k not in obj["components"]:
                 errs.append(f"missing {k}")
             else:
-                errs += checks.errors_for(validators[k], obj["components"][k], k)
+                c = obj["components"][k]
+                errs += checks.errors_for(validators[k], c, k)
+                if k in COMPARABLE and isinstance(c, dict) and c.get("status") == "filled" and not c.get("answer"):
+                    errs.append(f"{k}: comparable-core component needs `answer` and `answer_reason` (protocol 3.5)")
+        if extra and extra in obj:
+            errs += checks.errors_for(xv[extra], obj[extra], extra)
         return errs
     return check
 
@@ -86,13 +126,19 @@ def read(engine, reader: str, model: str, declaration: dict, pool: dict, schema:
         run_input = {"run_declaration": declaration, "assertion_pool": pool, "your_earlier_steps": own,
                      "output_contract": f"JSON object: components (object with keys {keys}, each per the schema's "
                                         "sediment property of that name), added_assertions (array of #/$defs/Assertion, "
-                                        "may be empty), notes (string)"
-                                        + (", gate1 (object: passed bool, rejection_code or null), candidates (array)"
+                                        "may be empty), notes (string). Every comparable-core component (2, 6, 7, 9, 10, 16, 17, 18, "
+                                        "20) carries `answer` (the Ontology Spec code or vocabulary term, protocol 3.5) and "
+                                        "`answer_reason` (one line)"
+                                        + (", gate1 (object: passed bool, rejection_code or null), candidates (array, each per the schema's "
+                                           "contradictions.items.properties.linked_candidates items)"
                                            if job == "J2.1" else "")
                                         + (", lens_readings (array of #/$defs/LensReading), category_summaries (object), "
-                                           "judgment_tests (array of {id, result, notes} for V-5d, V-7, V-8, V-16)"
+                                           "system_position (object per the schema's contradictions.items.properties.system_position: rule, "
+                                           "c24_principal_contradiction with answer = rank number or 'principal so far', c25 to c27 if they apply), "
+                                           "judgment_tests (array of {id, result, notes}; id exactly V-5, V-7, V-8 or V-16)"
                                            if job == "J2.4" else "")}
-        obj, errs = engine.call(job, model, run_input, _component_check(schema, keys), label=f"reader {reader}")
+        obj, errs = engine.call(job, model, run_input, _component_check(schema, keys, {"J2.1": "candidates", "J2.4": "system_position"}.get(job)),
+                               label=f"reader {reader}")
         obj = obj or {"components": {}}
         comps = obj.get("components", {})
         bad = {e.split("/")[0].replace("missing ", "") for e in errs}
@@ -116,13 +162,18 @@ def assemble(record_id: str, declaration: dict, sources, assertions, elements, r
     last = reading["steps"].get("J2.4", {})
     contradiction = {"id": "K1", "time_scale": declaration.get("time_scale", "conjuncture"),
                      "sediment": dict(sorted(sediment.items(), key=lambda kv: number(kv[0]))),
+                     "system_position": last.get("system_position", {}),
                      "lens_readings": last.get("lens_readings", []), "contested_components": [],
                      "linked_candidates": reading["steps"].get("J2.1", {}).get("candidates", [])}
+    rd = dict(declaration)
+    if isinstance(rd.get("subject"), dict):
+        rd["subject"] = rd["subject"].get("title", "")
     record = {"id": record_id, "version": version, "previous_version": None, "protocol_version": "0.6",
-              "run_declaration": declaration, "process_log": [], "subject": declaration.get("subject", {}),
+              "run_declaration": rd, "process_log": [], "subject": declaration.get("subject", {}),
               "sources": sources, "assertions": assertions, "elements": elements,
               "contradictions": [contradiction], "category_summaries": last.get("category_summaries", {}),
-              "validation": {"tests": last.get("judgment_tests", [])}, "provenance": {}}
+              "validation": {"tests": [dict(t, id=t["id"].split("(")[0].strip()) if isinstance(t, dict) and "id" in t else t
+                                        for t in last.get("judgment_tests", [])]}, "provenance": {}}
     gate1 = reading["log"].get("gate1", {}).get("passed", True)
     contradiction["outcome"] = outcome.derive(contradiction, gate1)
     return record

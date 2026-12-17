@@ -19,6 +19,21 @@ ROWS = [
 ]
 
 
+BASIS_WORDS = {"resource rivalry": "BA-RIV", "authority / control": "BA-AUT", "authority/control": "BA-AUT",
+               "rule or institutional order": "BA-RUL", "territory": "BA-TER", "recognition / identity": "BA-REC",
+               "recognition/identity": "BA-REC"}
+
+
+def _norm(row, ans):
+    """Vocabulary normalisation (Ontology §3): a label and its code are the same answer."""
+    if ans is None:
+        return None
+    a = str(ans).strip()
+    if row == "c09_basis_of_opposition":
+        return BASIS_WORDS.get(a.lower(), a)
+    return a
+
+
 def _k(record):
     return record["contradictions"][0]
 
@@ -28,6 +43,9 @@ def _scope_l2(answer: str) -> set:
 
 
 def _rank(record):
+    sp = (_k(record).get("system_position") or {}).get("c24_principal_contradiction") or {}
+    if sp.get("status") == "filled":
+        return str(sp.get("answer") or sp.get("value"))
     for lr in _k(record).get("lens_readings", []):
         r = (lr.get("system_rank") or {}).get("rank")
         if r is not None:
@@ -63,7 +81,7 @@ def compare(rec_a: dict, rec_b: dict) -> list[dict]:
             out.append({"row": row, "label": label, "compared": False, "a": aa, "b": ab,
                         "reason_not_compared": "unknown in " + ("both" if aa is None and ab is None else ("A" if aa is None else "B"))})
             continue
-        same = bool(_scope_l2(aa) & _scope_l2(ab)) if row == "c02_scope" else str(aa).strip() == str(ab).strip()
+        same = bool(_scope_l2(aa) & _scope_l2(ab)) if row == "c02_scope" else _norm(row, aa) == _norm(row, ab)
         out.append({"row": row, "label": label, "compared": True, "a": aa, "b": ab, "reason_a": ra, "reason_b": rb,
                     "answer_match": same, "needs": "J4 reason check" if same and (ra or rb) else None})
     # status of every sediment component

@@ -78,7 +78,7 @@ class Engine:
             {"type": "text", "text": self.prefix, "cache_control": {"type": "ephemeral"}},
             {"type": "text", "text": job_text("L2_shared") + "\n\nJOB " + job + "\n" + job_text(job)},
         ]
-        messages = [{"role": "user", "content": json.dumps(run_input, ensure_ascii=False)}]
+        messages = [{"role": "user", "content": json.dumps({**run_input, "_label": label}, ensure_ascii=False)}]
         for attempt in (1, 2):
             t0 = time.time()
             resp = self.client.messages.create(model=MODELS.get(model, model), max_tokens=self.max_tokens,
